@@ -244,13 +244,6 @@
   flex-direction: column;
 }
 
-@media (max-width: 480px) {
-  .tui-dialog-grid {
-    display: flex;
-    flex-direction: column;
-  }
-}
-
 .tui-dialog-card {
   display: flex;
   justify-content: space-between;

@@ -196,8 +196,6 @@
   opacity: 0.6;
 }
 
-#empty-state p { margin-bottom: 6px; margin-top: 12px; }
-
 /* ── Project Badge ── */
 .project-badge {
   display: inline-flex;
