@@ -1332,6 +1332,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
 
     term.loadAddon(new ClipboardAddon.ClipboardAddon());
     term.loadAddon(new WebLinksAddon.WebLinksAddon());
+    this._pathLinks(term, id);
 
     let searchAddon = null;
     if (window.SearchAddon && window.SearchAddon.SearchAddon) {

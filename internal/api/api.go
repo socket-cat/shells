@@ -180,6 +180,8 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request, body map[string]
 		h.handleUpdate(w, r)
 	case path == "/api/paste-image":
 		h.handlePasteImage(w, r, body)
+	case path == "/api/download":
+		h.handleDownload(w, r, body)
 	default:
 		util.SendJSON(w, 404, map[string]any{"error": "Not found"}, nil)
 	}

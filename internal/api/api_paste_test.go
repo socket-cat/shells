@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -282,6 +283,33 @@ func TestPublicIP(t *testing.T) {
 			if err := publicOnly("tcp", net.JoinHostPort(n.IP.String(), "80"), nil); !errors.Is(err, errPrivateHost) {
 				t.Errorf("own address %s: %v", n.IP, err)
 			}
+		}
+	}
+}
+
+func TestHandleDownloadLocal(t *testing.T) {
+	h := New(&config.Config{}, nil, nil, nil, nil)
+	dir := t.TempDir()
+	file, fifo, big := filepath.Join(dir, "a.txt"), filepath.Join(dir, "p"), filepath.Join(dir, "big")
+	os.WriteFile(file, []byte("hola"), 0600)
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(big, nil, 0600)
+	os.Truncate(big, maxPasteImageBytes+1)
+	get := func(p string) map[string]any {
+		w := httptest.NewRecorder()
+		h.handleDownload(w, httptest.NewRequest("POST", "/api/download", nil), map[string]any{"path": p})
+		var out map[string]any
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	if out := get(file); out["name"] != "a.txt" || out["data"] != base64.StdEncoding.EncodeToString([]byte("hola")) {
+		t.Fatalf("regular file: %v", out)
+	}
+	for _, p := range []string{dir, fifo, big, "a.txt", filepath.Join(dir, "missing")} {
+		if out := get(p); out["error"] == nil {
+			t.Fatalf("%s: want error, got %v", p, out)
 		}
 	}
 }

@@ -465,7 +465,11 @@ func (c *client) call(path string, body map[string]any) (map[string]any, error) 
 	if res.StatusCode == http.StatusNoContent {
 		return nil, nil
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	limit := int64(1 << 20)
+	if path == "/api/download" {
+		limit = 20 << 20 // a 10 MB file, base64 twice (payload + ciphertext)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit))
 	if err != nil {
 		return nil, err
 	}

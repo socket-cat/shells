@@ -570,28 +570,34 @@ func (m *Manager) InvalidateRemoteCache(connID string) {
 	}
 }
 
-// WriteRemoteFile streams data to a file on the remote SSH host at remotePath.
-// Parent directory is created with mode 0700 and the file is written with mode 0600.
-func (m *Manager) WriteRemoteFile(ctx context.Context, b *session.Backend, remotePath string, data []byte) error {
+// remoteCmd is an ssh to the backend's host running cmdStr.
+func (m *Manager) remoteCmd(ctx context.Context, b *session.Backend, cmdStr string) (*exec.Cmd, error) {
 	if b == nil || b.Host == "" || b.User == "" {
-		return fmt.Errorf("invalid SSH backend")
+		return nil, fmt.Errorf("invalid SSH backend")
 	}
 	port := b.Port
 	if port <= 0 {
 		port = 22
 	}
-	dir := filepath.Dir(remotePath)
-	// The dir must be ours and not a symlink: /tmp is shared, another user could pre-create it
-	d := shellEscape(dir)
-	cmdStr := fmt.Sprintf("mkdir -m 0700 -p %s && [ -d %s ] && [ ! -L %s ] && [ -O %s ] && chmod 0700 %s && cat > %s && chmod 0600 %s",
-		d, d, d, d, d, shellEscape(remotePath), shellEscape(remotePath))
-	args := append([]string{}, sshArgs(m.cfg.SSHKeysDir, b.ConnectionID)...)
-	args = append(args,
+	args := append(sshArgs(m.cfg.SSHKeysDir, b.ConnectionID),
 		"-p", strconv.Itoa(port),
 		fmt.Sprintf("%s@%s", b.User, b.Host),
 		remoteCommand(cmdStr),
 	)
-	cmd := exec.CommandContext(ctx, "ssh", args...)
+	return exec.CommandContext(ctx, "ssh", args...), nil
+}
+
+// WriteRemoteFile streams data to a file on the remote SSH host at remotePath.
+// Parent directory is created with mode 0700 and the file is written with mode 0600.
+func (m *Manager) WriteRemoteFile(ctx context.Context, b *session.Backend, remotePath string, data []byte) error {
+	dir := filepath.Dir(remotePath)
+	// The dir must be ours and not a symlink: /tmp is shared, another user could pre-create it
+	d := shellEscape(dir)
+	cmd, err := m.remoteCmd(ctx, b, fmt.Sprintf("mkdir -m 0700 -p %s && [ -d %s ] && [ ! -L %s ] && [ -O %s ] && chmod 0700 %s && cat > %s && chmod 0600 %s",
+		d, d, d, d, d, shellEscape(remotePath), shellEscape(remotePath)))
+	if err != nil {
+		return err
+	}
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -600,21 +606,26 @@ func (m *Manager) WriteRemoteFile(ctx context.Context, b *session.Backend, remot
 	return nil
 }
 
+// ReadRemoteFile returns up to max+1 bytes of a regular file on the remote
+// SSH host (the caller refuses more than max).
+func (m *Manager) ReadRemoteFile(ctx context.Context, b *session.Backend, remotePath string, max int) ([]byte, error) {
+	p := shellEscape(remotePath)
+	cmd, err := m.remoteCmd(ctx, b, fmt.Sprintf("[ -f %s ] && head -c %d < %s", p, max+1, p))
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("not a readable file on the remote")
+	}
+	return out, nil
+}
+
 // RemoveRemoteFile unlinks a file on the remote SSH host.
 func (m *Manager) RemoveRemoteFile(ctx context.Context, b *session.Backend, remotePath string) error {
-	if b == nil || b.Host == "" || b.User == "" {
-		return fmt.Errorf("invalid SSH backend")
+	cmd, err := m.remoteCmd(ctx, b, fmt.Sprintf("rm -f %s", shellEscape(remotePath)))
+	if err != nil {
+		return err
 	}
-	port := b.Port
-	if port <= 0 {
-		port = 22
-	}
-	cmdStr := fmt.Sprintf("rm -f %s", shellEscape(remotePath))
-	args := append([]string{}, sshArgs(m.cfg.SSHKeysDir, b.ConnectionID)...)
-	args = append(args,
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", b.User, b.Host),
-		remoteCommand(cmdStr),
-	)
-	return exec.CommandContext(ctx, "ssh", args...).Run()
+	return cmd.Run()
 }

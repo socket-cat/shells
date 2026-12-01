@@ -280,4 +280,61 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
       }
     }
   },
+
+  // ── Download ──
+  // Absolute paths in the output are links: a click saves the file, read on
+  // the session's host by /api/download (10 MB cap, like uploads). A path a TUI
+  // hard-wraps after a `/` (next row indented, not isWrapped) is one link.
+  // ponytail: only breaks right after a `/` are joined, and wide (CJK) chars
+  // before a path on its row shift the link's columns.
+  _pathLinks(term, sessionId) {
+    const line = (n) => term.buffer.active.getLine(n);
+    const text = (n) => {
+      const l = line(n), next = line(n + 1);
+      return l ? l.translateToString(!(next && next.isWrapped)) : '';
+    };
+    const joins = (n) => n > 0 && !!line(n) && (line(n).isWrapped || (/(^|\s)\/\S*\/$/.test(text(n - 1)) && /^\s*[\w.~+@%=,-]/.test(text(n))));
+    term.registerLinkProvider({
+      provideLinks: (y, cb) => {
+        let s = y - 1, e = y - 1;
+        while (s > y - 20 && joins(s)) s--;
+        while (e < y + 20 && joins(e + 1)) e++;
+        let str = '';
+        const segs = [];
+        for (let n = s; n <= e; n++) {
+          let t = text(n), x0 = 0;
+          if (n > s && !line(n).isWrapped) { x0 = t.length - t.trimStart().length; t = t.slice(x0); }
+          segs.push({ n, x0, at: str.length });
+          str += t;
+        }
+        const pos = (i) => {
+          let k = segs.length - 1;
+          while (segs[k].at > i) k--;
+          return { x: segs[k].x0 + i - segs[k].at + 1, y: segs[k].n + 1 };
+        };
+        const links = [];
+        for (const m of str.matchAll(/(?<![\w.:/~-])\/[\w.~+@%=,/-]+/g)) {
+          const path = m[0].replace(/[.,]+$/, '');
+          const start = pos(m.index), end = pos(m.index + path.length - 1);
+          if (start.y <= y && end.y >= y) links.push({ range: { start, end }, text: path, activate: () => this._download(path, sessionId) });
+        }
+        cb(links);
+      },
+    });
+  },
+
+  async _download(path, sessionId) {
+    const res = await this.encryptedFetch('/api/download', { path, sessionId });
+    const d = res.data || {};
+    if (!res.ok || !d.data) {
+      if (window.TuiDialog && window.TuiDialog.toast) window.TuiDialog.toast(`Download of ${path} failed: ${d.error || res.error || 'unknown error'}`, 'error');
+      return;
+    }
+    // Saved, never rendered: the bytes are untrusted and this origin holds the session keys.
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0))], { type: 'application/octet-stream' }));
+    a.download = d.name || 'download';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  },
 });

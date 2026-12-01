@@ -252,13 +252,7 @@ func (h *Handler) handlePasteImage(w http.ResponseWriter, r *http.Request, body 
 	id := randomPasteID(4)
 	sid, _ := body["sessionId"].(string)
 
-	// Check if this session is remote SSH
-	var remoteBackend *session.Backend
-	if sid != "" && h.manager != nil {
-		if s := h.manager.Get(sid); s != nil && s.Backend != nil && s.Backend.Type == "ssh" {
-			remoteBackend = s.Backend
-		}
-	}
+	remoteBackend := h.remoteBackend(sid)
 
 	if remoteBackend != nil && remoteBackend.Kind == "shells" {
 		// A shells remote stores it with its own paste endpoint (its paste
@@ -345,6 +339,72 @@ func (h *Handler) handlePasteImage(w http.ResponseWriter, r *http.Request, body 
 	}
 
 	util.SendJSON(w, 200, map[string]any{"path": path}, nil)
+}
+
+// remoteBackend is the SSH (or shells) backend of session sid, nil for local.
+func (h *Handler) remoteBackend(sid string) *session.Backend {
+	if sid != "" && h.manager != nil {
+		if s := h.manager.Get(sid); s != nil && s.Backend != nil && s.Backend.Type == "ssh" {
+			return s.Backend
+		}
+	}
+	return nil
+}
+
+// handleDownload returns a regular file from the session's host (local, SSH
+// or shells remote) as base64, capped like uploads.
+func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	p, _ := body["path"].(string)
+	if !strings.HasPrefix(p, "/") || strings.ContainsRune(p, 0) {
+		util.SendJSON(w, 200, map[string]any{"error": "absolute path required"}, nil)
+		return
+	}
+	p = filepath.Clean(p)
+	sid, _ := body["sessionId"].(string)
+	var raw []byte
+	var err error
+	switch b := h.remoteBackend(sid); {
+	case b != nil && b.Kind == "shells":
+		var out map[string]any
+		if out, err = federate.Call(h.cfg.SSHKeysDir, b.ConnectionID, "/api/download", map[string]any{"path": p}); err == nil {
+			data, _ := out["data"].(string)
+			raw, err = base64.StdEncoding.DecodeString(data)
+		}
+	case b != nil && h.sshMgr != nil:
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		raw, err = h.sshMgr.ReadRemoteFile(ctx, b, p, maxPasteImageBytes)
+	case b != nil:
+		err = errors.New("SSH unavailable")
+	default:
+		raw, err = readRegular(p)
+	}
+	if err == nil && len(raw) > maxPasteImageBytes {
+		err = errors.New("file too large (max 10MB)")
+	}
+	if err != nil {
+		util.SendJSON(w, 200, map[string]any{"error": err.Error()}, nil)
+		return
+	}
+	util.SendJSON(w, 200, map[string]any{"name": filepath.Base(p), "data": base64.StdEncoding.EncodeToString(raw)}, nil)
+}
+
+// readRegular reads up to the cap+1 bytes of a regular file. Stat first so a
+// device is never opened; O_NONBLOCK|O_NOCTTY and the fstat cover a swap in
+// between (a FIFO must not block the open).
+func readRegular(p string) ([]byte, error) {
+	if fi, err := os.Stat(p); err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	return io.ReadAll(io.LimitReader(f, maxPasteImageBytes+1))
 }
 
 func randomPasteID(length int) string {
