@@ -47,7 +47,7 @@ func (rb *Buffer) Push(data []byte, byteSize int) bool {
 
 	evicted := false
 	for (rb.byteTotal >= rb.maxBytes || rb.size > MaxCount) && rb.size > 1 {
-		rb.evictOne()
+		rb.Shift()
 		evicted = true
 	}
 	return evicted
@@ -77,14 +77,6 @@ func (rb *Buffer) Snapshot() [][]byte {
 		out = append(out, rb.chunks[idx])
 	}
 	return out
-}
-
-func (rb *Buffer) evictOne() {
-	rb.byteTotal -= rb.chunkSize[rb.head]
-	rb.chunks[rb.head] = nil
-	rb.chunkSize[rb.head] = 0
-	rb.head = (rb.head + 1) % rb.cap
-	rb.size--
 }
 
 func (rb *Buffer) ensureCapacity(minCap int) {

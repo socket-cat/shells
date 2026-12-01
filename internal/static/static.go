@@ -136,11 +136,7 @@ func (h *Handler) processAssets() error {
 	if err != nil {
 		return err
 	}
-	html := string(htmlRaw)
-	html = strings.ReplaceAll(html, "{{VERSION}}", h.version)
-	html = strings.ReplaceAll(html, "{{HOSTNAME}}", h.hostname)
-	html = strings.ReplaceAll(html, "{{ACCENT}}", h.accent)
-	html = strings.ReplaceAll(html, "{{APP_NAME}}", htmlEscape(h.appName))
+	html := string(substitute(htmlRaw, h.version, h.hostname, h.accent, h.appName))
 	html = h.injectSRI(html)
 
 	h.storeAsset("/index.html", []byte(html))
@@ -243,11 +239,7 @@ func (h *Handler) storeAsset(reqPath string, body []byte) {
 	h.assets[reqPath] = body
 	h.hashes[reqPath] = hash
 	if ext := filepath.Ext(reqPath); len(body) > 512 && ext != ".woff2" && ext != ".png" {
-		var buf bytes.Buffer
-		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-		_, _ = zw.Write(body)
-		_ = zw.Close()
-		h.gz[reqPath] = buf.Bytes()
+		h.gz[reqPath] = gzipBytes(body)
 	}
 }
 
@@ -425,9 +417,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Raster icons are rendered on demand from the current branding accent.
 	if body := h.generatedIcon(reqPath); body != nil {
 		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Expires", "0")
+		setNoCache(w)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 		return
@@ -441,15 +431,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		ext := strings.ToLower(filepath.Ext(reqPath))
-		ct := contentTypes[ext]
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Expires", "0")
+		w.Header().Set("Content-Type", contentTypeFor(reqPath))
+		setNoCache(w)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(body)
 		return
@@ -477,11 +460,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if acceptsGzip(r) {
-			var buf bytes.Buffer
-			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-			_, _ = zw.Write(body)
-			_ = zw.Close()
-			body = buf.Bytes()
+			body = gzipBytes(body)
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Header().Set("Vary", "Accept-Encoding")
 		}
@@ -503,19 +482,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ext := strings.ToLower(filepath.Ext(reqPath))
-	contentType := contentTypes[ext]
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", contentTypeFor(reqPath))
 
 	// Cache control.
 	switch {
 	case reqPath == "/sw.js" || reqPath == "/pwa.js" || ext == ".webmanifest":
-		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
-		w.Header().Set("Expires", "0")
+		setNoCache(w)
 	case h.assets[reqPath] != nil && r.URL.Query().Get("v") == h.version:
 		// ?v=<version> URLs change with every build: never revalidate.
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -550,4 +522,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func acceptsGzip(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept-Encoding"), "gzip")
+}
+
+func gzipBytes(body []byte) []byte {
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	_, _ = zw.Write(body)
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
+func setNoCache(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Expires", "0")
+}
+
+func contentTypeFor(reqPath string) string {
+	if ct := contentTypes[strings.ToLower(filepath.Ext(reqPath))]; ct != "" {
+		return ct
+	}
+	return "application/octet-stream"
 }

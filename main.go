@@ -163,8 +163,6 @@ func main() {
 		log.Printf("E2E secret: (loaded from %s — edit that file to change it)", cfg.SecretFile)
 	case "$SHELLS_SECRET", "$SECRET":
 		log.Printf("E2E secret: (from %s env; to persist instead, write it to %s)", cfg.SecretSource, cfg.SecretFile)
-	case "env":
-		log.Printf("E2E secret: (from $SHELLS_SECRET env; to persist instead, write it to %s)", cfg.SecretFile)
 	default:
 		log.Printf("E2E secret: (from %s; secret file: %s)", cfg.SecretSource, cfg.SecretFile)
 	}
