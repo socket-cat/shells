@@ -597,11 +597,7 @@ window.TuiDialog = {
         });
 
         searchInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Tab') {
-            e.preventDefault();
-            if (cards[activeIdx]) cards[activeIdx].click();
-          }
-          if (e.key === 'Enter') {
+          if (e.key === 'Tab' || e.key === 'Enter') {
             e.preventDefault();
             if (cards[activeIdx]) cards[activeIdx].click();
           }
@@ -643,7 +639,7 @@ window.TuiDialog = {
 
       const unbind = this._bindOverlay(overlay, close);
       function selectValue(val) { document.removeEventListener('keydown', keyHandler); TuiDialog._cleanup(overlay, unbind); resolve(val); }
-      function close() { document.removeEventListener('keydown', keyHandler); TuiDialog._cleanup(overlay, unbind); resolve(null); }
+      function close() { selectValue(null); }
 
       requestAnimationFrame(() => {
         if (!config.skipFilter) searchInput.focus();

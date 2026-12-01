@@ -121,6 +121,12 @@ window.ShellKeyboard = {
       ctrlBtn.setAttribute('aria-pressed', String(this._ctrl));
     };
 
+    const resetMods = () => {
+      this._shift = false;
+      this._ctrl = false;
+      updateModUI();
+    };
+
     shiftBtn.addEventListener('click', (e) => {
       e.preventDefault();
       this._shift = !this._shift;
@@ -136,9 +142,7 @@ window.ShellKeyboard = {
     escBtn.addEventListener('click', (e) => {
       e.preventDefault();
       this._send('\x1b');
-      this._shift = false;
-      this._ctrl = false;
-      updateModUI();
+      resetMods();
     });
 
     const keyGrid = document.createElement('div');
@@ -153,9 +157,7 @@ window.ShellKeyboard = {
         e.preventDefault();
         const idx = this._seqIndex();
         this._send(key.seq[idx]);
-        this._shift = false;
-        this._ctrl = false;
-        updateModUI();
+        resetMods();
       });
       keyGrid.appendChild(btn);
     });
@@ -179,9 +181,7 @@ window.ShellKeyboard = {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         this._send(combo.data);
-        this._shift = false;
-        this._ctrl = false;
-        updateModUI();
+        resetMods();
       });
       comboGrid.appendChild(btn);
     });
