@@ -54,8 +54,6 @@ type attachState struct {
 	coalesceBuf   []byte
 	coalesceTimer *time.Timer
 	lastFlush     time.Time // last coalesced frame sent (leading-edge flush)
-	clientCols    int
-	clientRows    int
 	sidBuf        []byte
 	cancelData    func()
 	cancelExit    func()
@@ -261,13 +259,13 @@ func (h *Handler) broadcastLockAll(exclude *websocket.Conn) {
 func (h *Handler) broadcastPtySize(sid string, s *session.Session, exclude *websocket.Conn) {
 	cols, rows := s.GetSize()
 	active := s.GetActiveWS()
-	inner, _ := json.Marshal(map[string]any{
+	msg := map[string]any{
 		"type":     "pty-size",
 		"sid":      sid,
 		"cols":     cols,
 		"rows":     rows,
-		"isActive": false, // per-client, set below
-	})
+		"isActive": false,
+	}
 	h.forEachClient(func(cc *ClientConn) {
 		if !cc.ready.Load() || cc.ws == exclude {
 			return
@@ -278,9 +276,6 @@ func (h *Handler) broadcastPtySize(sid string, s *session.Session, exclude *webs
 		if !ok {
 			return
 		}
-		// Patch isActive for this client.
-		msg := make(map[string]any)
-		_ = json.Unmarshal(inner, &msg)
 		msg["isActive"] = (cc.ws == active)
 		patched, _ := json.Marshal(msg)
 		cc.sendEncrypted(patched, nil)
@@ -488,14 +483,7 @@ func (cc *ClientConn) handleEncryptedControl(msg map[string]any) {
 	case "resize":
 		cc.handleResize(sid, msg)
 	case "available-size":
-		cols := util.IntFromAny(msg["cols"])
-		rows := util.IntFromAny(msg["rows"])
-		cc.mu.Lock()
-		if st, ok := cc.attached[sid]; ok {
-			st.clientCols = cols
-			st.clientRows = rows
-		}
-		cc.mu.Unlock()
+		// Accepted for protocol compatibility; server tracks active client's resize.
 	case "claim-active":
 		cc.handleClaimActive(sid, msg)
 	case "exec":
@@ -558,8 +546,6 @@ func (cc *ClientConn) handleAttach(sid string, msg map[string]any) {
 	}
 
 	st := &attachState{
-		clientCols:   cols,
-		clientRows:   rows,
 		sidBuf:       sidToBytes(sid),
 		clientBuffer: ringbuf.New(cc.cfg.OutputBufferMax),
 	}
@@ -708,14 +694,7 @@ func (cc *ClientConn) handleResize(sid string, msg map[string]any) {
 	if cols == 0 || rows == 0 {
 		return
 	}
-	cc.mu.Lock()
-	st, ok := cc.attached[sid]
-	if ok {
-		st.clientCols = cols
-		st.clientRows = rows
-	}
-	cc.mu.Unlock()
-	if !ok {
+	if !cc.isAttached(sid) {
 		return
 	}
 	s := cc.handler.manager.Get(sid)
@@ -724,25 +703,14 @@ func (cc *ClientConn) handleResize(sid string, msg map[string]any) {
 	}
 	if s.GetActiveWS() == cc.ws {
 		curCols, curRows := s.GetSize()
-		c := util.ClampInt(cols, curCols, 1, 500)
-		r := util.ClampInt(rows, curRows, 1, 200)
-		_ = s.TryTermResize(c, r)
-		s.SetSize(c, r)
-		cc.handler.broadcastPtySize(sid, s, cc.ws)
+		cc.applyResize(sid, s, cols, rows, curCols, curRows)
 	}
 }
 
 func (cc *ClientConn) handleClaimActive(sid string, msg map[string]any) {
 	cols := util.IntFromAny(msg["cols"])
 	rows := util.IntFromAny(msg["rows"])
-	cc.mu.Lock()
-	st, ok := cc.attached[sid]
-	if ok {
-		st.clientCols = cols
-		st.clientRows = rows
-	}
-	cc.mu.Unlock()
-	if !ok {
+	if !cc.isAttached(sid) {
 		return
 	}
 	s := cc.handler.manager.Get(sid)
@@ -750,8 +718,19 @@ func (cc *ClientConn) handleClaimActive(sid string, msg map[string]any) {
 		return
 	}
 	s.SetActiveWS(cc.ws)
-	c := util.ClampInt(cols, 80, 1, 500)
-	r := util.ClampInt(rows, 24, 1, 200)
+	cc.applyResize(sid, s, cols, rows, 80, 24)
+}
+
+func (cc *ClientConn) isAttached(sid string) bool {
+	cc.mu.Lock()
+	_, ok := cc.attached[sid]
+	cc.mu.Unlock()
+	return ok
+}
+
+func (cc *ClientConn) applyResize(sid string, s *session.Session, cols, rows, fallbackCols, fallbackRows int) {
+	c := util.ClampInt(cols, fallbackCols, 1, 500)
+	r := util.ClampInt(rows, fallbackRows, 1, 200)
 	_ = s.TryTermResize(c, r)
 	s.SetSize(c, r)
 	cc.handler.broadcastPtySize(sid, s, cc.ws)

@@ -485,7 +485,7 @@ func (c *Conn) readLoop() {
 			}
 		}
 		_ = c.conn.SetReadDeadline(d)
-		_, payload, op, fin, err := readFrame(c.br, c.client)
+		payload, op, fin, err := readFrame(c.br, c.client)
 		if err != nil {
 			c.handleClose(-1, "")
 			return
@@ -606,10 +606,10 @@ func encodeFrame(payload []byte, op byte, masked bool) []byte {
 
 // readFrame reads a single frame from the buffered reader. A server reads
 // masked client frames; a client (client=true) reads unmasked server frames.
-func readFrame(br *bufio.Reader, client bool) (hdr []byte, payload []byte, op byte, fin bool, err error) {
+func readFrame(br *bufio.Reader, client bool) (payload []byte, op byte, fin bool, err error) {
 	b2, err := br.Peek(2)
 	if err != nil {
-		return nil, nil, 0, false, err
+		return nil, 0, false, err
 	}
 	_, _ = br.Discard(2)
 	fin = b2[0]&0x80 != 0
@@ -619,47 +619,47 @@ func readFrame(br *bufio.Reader, client bool) (hdr []byte, payload []byte, op by
 
 	// RSV bits must be zero unless an extension is negotiated.
 	if b2[0]&0x70 != 0 {
-		return nil, nil, 0, false, fmt.Errorf("websocket: RSV bits set")
+		return nil, 0, false, fmt.Errorf("websocket: RSV bits set")
 	}
 	// Client-to-server frames MUST be masked, server-to-client frames MUST
 	// NOT be (RFC 6455 §5.1).
 	if masked == client {
-		return nil, nil, 0, false, fmt.Errorf("websocket: bad frame masking (masked=%v)", masked)
+		return nil, 0, false, fmt.Errorf("websocket: bad frame masking (masked=%v)", masked)
 	}
 
 	switch length {
 	case 126:
 		var lenBuf [2]byte
 		if _, err = io.ReadFull(br, lenBuf[:]); err != nil {
-			return nil, nil, 0, false, err
+			return nil, 0, false, err
 		}
 		length = int64(binary.BigEndian.Uint16(lenBuf[:]))
 	case 127:
 		var lenBuf [8]byte
 		if _, err = io.ReadFull(br, lenBuf[:]); err != nil {
-			return nil, nil, 0, false, err
+			return nil, 0, false, err
 		}
 		rawLen := binary.BigEndian.Uint64(lenBuf[:])
 		if rawLen > uint64(MaxPayload) {
-			return nil, nil, 0, false, fmt.Errorf("websocket: payload %d exceeds max %d", rawLen, MaxPayload)
+			return nil, 0, false, fmt.Errorf("websocket: payload %d exceeds max %d", rawLen, MaxPayload)
 		}
 		length = int64(rawLen)
 	}
 	if length > MaxPayload {
-		return nil, nil, 0, false, fmt.Errorf("websocket: payload %d exceeds max %d", length, MaxPayload)
+		return nil, 0, false, fmt.Errorf("websocket: payload %d exceeds max %d", length, MaxPayload)
 	}
 
 	var mask [4]byte
 	if masked {
 		if _, err = io.ReadFull(br, mask[:]); err != nil {
-			return nil, nil, 0, false, err
+			return nil, 0, false, err
 		}
 	}
 
 	payload = make([]byte, length)
 	if length > 0 {
 		if _, err = io.ReadFull(br, payload); err != nil {
-			return nil, nil, 0, false, err
+			return nil, 0, false, err
 		}
 		if masked {
 			for i := range payload {
@@ -667,7 +667,7 @@ func readFrame(br *bufio.Reader, client bool) (hdr []byte, payload []byte, op by
 			}
 		}
 	}
-	return b2, payload, op, fin, nil
+	return payload, op, fin, nil
 }
 
 func parseClose(payload []byte) (int, string) {

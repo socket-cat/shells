@@ -25,20 +25,16 @@ type tokenEntry struct {
 	done   <-chan struct{} // closed when the owning WS connection terminates
 }
 
-// Store holds active session tokens and the app-level bootstrap token.
+// Store holds active session tokens.
 type Store struct {
-	appToken string
-
 	mu     sync.Mutex
 	tokens map[string]*tokenEntry
 }
 
-// NewStore creates a token store. appToken is the static admin token
-// (SHELLS_TOKEN) accepted before any WS handshake completes.
-func NewStore(appToken string) *Store {
+// NewStore creates a token store.
+func NewStore(_ string) *Store {
 	return &Store{
-		appToken: appToken,
-		tokens:   make(map[string]*tokenEntry),
+		tokens: make(map[string]*tokenEntry),
 	}
 }
 

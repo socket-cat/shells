@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"shells/internal/fsutil"
 )
@@ -138,18 +139,11 @@ func loadOrCreateIdentity(keyFile string) error {
 // grouped as 2-byte (4 hex char) groups separated by ':'.
 func generateFingerprint(pub []byte) string {
 	sum := sha256.Sum256(pub)
-	var groups []string
+	groups := make([]string, 0, len(sum)/2)
 	for i := 0; i < len(sum); i += 2 {
 		groups = append(groups, fmt.Sprintf("%02X%02X", sum[i], sum[i+1]))
 	}
-	out := ""
-	for i, g := range groups {
-		if i > 0 {
-			out += ":"
-		}
-		out += g
-	}
-	return out
+	return strings.Join(groups, ":")
 }
 
 // ---- HMAC proofs ----
