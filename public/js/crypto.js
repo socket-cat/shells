@@ -209,6 +209,7 @@ window.ShellsCrypto = (function () {
     decryptPayload,
     generateHMACProof,
     sidToBuffer,
-    bufferToSid
+    bufferToSid,
+    fromB64
   };
 })();

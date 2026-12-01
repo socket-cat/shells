@@ -145,19 +145,7 @@ func (m *Manager) Probe(host, user string, port int) (*ProbeResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=/dev/null",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		remoteCommand(fmt.Sprintf("printf '%%s\\n%%s\\n' '%s' \"$(hostname -s)\"", marker)),
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	out, err := m.batchCmd(ctx, "", user, host, port, fmt.Sprintf("printf '%%s\\n%%s\\n' '%s' \"$(hostname -s)\"", marker)).CombinedOutput()
 	outputStr := string(out)
 
 	if err == nil && strings.Contains(outputStr, marker) {
@@ -195,20 +183,7 @@ func (m *Manager) ProbeWithKey(connID, host, user string, port int) (string, boo
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", keyPath,
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=" + keyPath + ".known_hosts",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		remoteCommand(fmt.Sprintf("printf '%%s\\n%%s\\n' '%s' \"$(hostname -s)\"", marker)),
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	out, err := m.batchCmd(ctx, connID, user, host, port, fmt.Sprintf("printf '%%s\\n%%s\\n' '%s' \"$(hostname -s)\"", marker)).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), marker) {
 		return "", false
 	}
@@ -320,26 +295,12 @@ func (m *Manager) ListRemote(connID, host, user string, port int, remotePath str
 	if err := ValidateConnectionID(connID); err != nil {
 		return nil, err
 	}
-	keyPath := filepath.Join(m.cfg.SSHKeysDir, connID)
 	safePath := sanitizeRemotePath(remotePath)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", keyPath,
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=" + keyPath + ".known_hosts",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		remoteCommand("ls -1p " + shellEscape(safePath)),
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	out, err := m.batchCmd(ctx, connID, user, host, port, "ls -1p "+shellEscape(safePath)).CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("ssh ls: %s", strings.TrimSpace(string(out)))
 	}
@@ -376,27 +337,13 @@ func (m *Manager) SearchRemoteBinaries(connID, host, user string, port int, pref
 	}
 	m.cacheMu.Unlock()
 
-	keyPath := filepath.Join(m.cfg.SSHKeysDir, connID)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", keyPath,
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=" + keyPath + ".known_hosts",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		// bash -i sources ~/.bashrc so compgen sees user binaries (cline etc.);
-		// on bash-less hosts bash is simply absent and the empty result is
-		// graceful. </dev/null + 2>/dev/null keep stdin and stderr clean.
-		remoteCommand(`bash -i -c 'compgen -c' </dev/null 2>/dev/null`),
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	// bash -i sources ~/.bashrc so compgen sees user binaries (cline etc.);
+	// on bash-less hosts bash is simply absent and the empty result is
+	// graceful. </dev/null + 2>/dev/null keep stdin and stderr clean.
+	out, err := m.batchCmd(ctx, connID, user, host, port, `bash -i -c 'compgen -c' </dev/null 2>/dev/null`).CombinedOutput()
 	var binaries []string
 	if err == nil {
 		seen := make(map[string]bool)
@@ -425,7 +372,6 @@ func (m *Manager) ValidateRemote(connID, host, user string, port int, cwd, comma
 	}
 	m.probeSem <- struct{}{}
 	defer func() { <-m.probeSem }()
-	keyPath := filepath.Join(m.cfg.SSHKeysDir, connID)
 
 	var parts []string
 	if cwd != "" {
@@ -441,20 +387,7 @@ func (m *Manager) ValidateRemote(connID, host, user string, port int, cwd, comma
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", keyPath,
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=" + keyPath + ".known_hosts",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		remoteCommand(strings.Join(parts, "; ")),
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	out, err := m.batchCmd(ctx, connID, user, host, port, strings.Join(parts, "; ")).CombinedOutput()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			switch ee.ExitCode() {
@@ -523,25 +456,12 @@ func (m *Manager) RemoveRemoteKey(connID, host, user string, port int) (bool, st
 		return false, "invalid_pub"
 	}
 
-	script := remoteCommand(removeKeyScript(pubKeyLine))
+	script := removeKeyScript(pubKeyLine)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", keyPath,
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=5",
-		"-o", "StrictHostKeyChecking=" + sshStrictness(),
-		"-o", "UserKnownHostsFile=" + keyPath + ".known_hosts",
-		"-o", "PreferredAuthentications=publickey",
-		"-o", "LogLevel=ERROR",
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", user, host),
-		script,
-	}
-
-	out, err := exec.CommandContext(ctx, "ssh", args...).CombinedOutput()
+	out, err := m.batchCmd(ctx, connID, user, host, port, script).CombinedOutput()
 	outStr := strings.TrimSpace(string(out))
 	if err != nil {
 		log.Printf("RemoveRemoteKey: %s", outStr)
@@ -570,21 +490,23 @@ func (m *Manager) InvalidateRemoteCache(connID string) {
 	}
 }
 
-// remoteCmd is an ssh to the backend's host running cmdStr.
+// batchCmd is a non-interactive ssh (key auth, never prompts) running
+// cmdStr. Its options come first: ssh keeps the first value of each.
+func (m *Manager) batchCmd(ctx context.Context, connID, user, host string, port int, cmdStr string) *exec.Cmd {
+	if port <= 0 {
+		port = 22
+	}
+	args := append([]string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5"}, sshArgs(m.cfg.SSHKeysDir, connID)...)
+	args = append(args, "-p", strconv.Itoa(port), fmt.Sprintf("%s@%s", user, host), remoteCommand(cmdStr))
+	return exec.CommandContext(ctx, "ssh", args...)
+}
+
+// remoteCmd is batchCmd to a session backend's host.
 func (m *Manager) remoteCmd(ctx context.Context, b *session.Backend, cmdStr string) (*exec.Cmd, error) {
 	if b == nil || b.Host == "" || b.User == "" {
 		return nil, fmt.Errorf("invalid SSH backend")
 	}
-	port := b.Port
-	if port <= 0 {
-		port = 22
-	}
-	args := append(sshArgs(m.cfg.SSHKeysDir, b.ConnectionID),
-		"-p", strconv.Itoa(port),
-		fmt.Sprintf("%s@%s", b.User, b.Host),
-		remoteCommand(cmdStr),
-	)
-	return exec.CommandContext(ctx, "ssh", args...), nil
+	return m.batchCmd(ctx, b.ConnectionID, b.User, b.Host, b.Port, cmdStr), nil
 }
 
 // WriteRemoteFile streams data to a file on the remote SSH host at remotePath.

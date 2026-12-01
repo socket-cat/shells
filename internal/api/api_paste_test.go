@@ -307,7 +307,7 @@ func TestHandleDownloadLocal(t *testing.T) {
 	if out := get(file); out["name"] != "a.txt" || out["data"] != base64.StdEncoding.EncodeToString([]byte("hola")) {
 		t.Fatalf("regular file: %v", out)
 	}
-	for _, p := range []string{dir, fifo, big, "a.txt", filepath.Join(dir, "missing")} {
+	for _, p := range []string{dir, fifo, big, "a.txt", filepath.Join(dir, "missing"), file + "\x00"} {
 		if out := get(p); out["error"] == nil {
 			t.Fatalf("%s: want error, got %v", p, out)
 		}

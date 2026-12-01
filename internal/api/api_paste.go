@@ -355,11 +355,10 @@ func (h *Handler) remoteBackend(sid string) *session.Backend {
 // or shells remote) as base64, capped like uploads.
 func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body map[string]any) {
 	p, _ := body["path"].(string)
-	if !strings.HasPrefix(p, "/") || strings.ContainsRune(p, 0) {
+	if !strings.HasPrefix(p, "/") {
 		util.SendJSON(w, 200, map[string]any{"error": "absolute path required"}, nil)
 		return
 	}
-	p = filepath.Clean(p)
 	sid, _ := body["sessionId"].(string)
 	var raw []byte
 	var err error
@@ -370,12 +369,10 @@ func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body ma
 			data, _ := out["data"].(string)
 			raw, err = base64.StdEncoding.DecodeString(data)
 		}
-	case b != nil && h.sshMgr != nil:
+	case b != nil:
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		raw, err = h.sshMgr.ReadRemoteFile(ctx, b, p, maxPasteImageBytes)
-	case b != nil:
-		err = errors.New("SSH unavailable")
 	default:
 		raw, err = readRegular(p)
 	}

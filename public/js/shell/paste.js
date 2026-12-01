@@ -217,11 +217,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
               const dataPart = src.slice(comma + 1);
               if (isBase64) {
                 const cleaned = decodeURIComponent(dataPart).replace(/\s/g, '');
-                const bstr = atob(cleaned);
-                let n = bstr.length;
-                const u8arr = new Uint8Array(n);
-                while (n--) u8arr[n] = bstr.charCodeAt(n);
-                blob = new Blob([u8arr], { type: mime });
+                blob = new Blob([window.ShellsCrypto.fromB64(cleaned)], { type: mime });
               } else {
                 blob = new Blob([decodeURIComponent(dataPart)], { type: mime });
               }
@@ -332,7 +328,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
     }
     // Saved, never rendered: the bytes are untrusted and this origin holds the session keys.
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0))], { type: 'application/octet-stream' }));
+    a.href = URL.createObjectURL(new Blob([window.ShellsCrypto.fromB64(d.data)], { type: 'application/octet-stream' }));
     a.download = d.name || 'download';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
