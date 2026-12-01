@@ -355,7 +355,7 @@ func (h *Handler) remoteBackend(sid string) *session.Backend {
 // or shells remote) as base64, capped like uploads.
 func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body map[string]any) {
 	p, _ := body["path"].(string)
-	if !strings.HasPrefix(p, "/") {
+	if !strings.HasPrefix(p, "/") || strings.ContainsRune(p, 0) {
 		util.SendJSON(w, 200, map[string]any{"error": "absolute path required"}, nil)
 		return
 	}
@@ -366,8 +366,11 @@ func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body ma
 	case b != nil && b.Kind == "shells":
 		var out map[string]any
 		if out, err = federate.Call(h.cfg.SSHKeysDir, b.ConnectionID, "/api/download", map[string]any{"path": p}); err == nil {
-			data, _ := out["data"].(string)
-			raw, err = base64.StdEncoding.DecodeString(data)
+			if data, ok := out["data"].(string); !ok {
+				err = errors.New("invalid remote response")
+			} else {
+				raw, err = base64.StdEncoding.DecodeString(data)
+			}
 		}
 	case b != nil:
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)

@@ -290,8 +290,9 @@ func TestPublicIP(t *testing.T) {
 func TestHandleDownloadLocal(t *testing.T) {
 	h := New(&config.Config{}, nil, nil, nil, nil)
 	dir := t.TempDir()
-	file, fifo, big := filepath.Join(dir, "a.txt"), filepath.Join(dir, "p"), filepath.Join(dir, "big")
+	file, empty, fifo, big := filepath.Join(dir, "a.txt"), filepath.Join(dir, "empty.txt"), filepath.Join(dir, "p"), filepath.Join(dir, "big")
 	os.WriteFile(file, []byte("hola"), 0600)
+	os.WriteFile(empty, nil, 0600)
 	if err := syscall.Mkfifo(fifo, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -306,6 +307,9 @@ func TestHandleDownloadLocal(t *testing.T) {
 	}
 	if out := get(file); out["name"] != "a.txt" || out["data"] != base64.StdEncoding.EncodeToString([]byte("hola")) {
 		t.Fatalf("regular file: %v", out)
+	}
+	if out := get(empty); out["error"] != nil || out["name"] != "empty.txt" || out["data"] != "" {
+		t.Fatalf("empty file: %v", out)
 	}
 	for _, p := range []string{dir, fifo, big, "a.txt", filepath.Join(dir, "missing"), file + "\x00"} {
 		if out := get(p); out["error"] == nil {

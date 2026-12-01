@@ -289,7 +289,10 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
       const l = line(n), next = line(n + 1);
       return l ? l.translateToString(!(next && next.isWrapped)) : '';
     };
-    const joins = (n) => n > 0 && !!line(n) && (line(n).isWrapped || (/(^|\s)\/\S*\/$/.test(text(n - 1)) && /^\s*[\w.~+@%=,-]/.test(text(n))));
+    const joins = (n, depth = 0) => n > 0 && depth < 20 && !!line(n) && (
+      line(n).isWrapped ||
+      (/^\s*[\w.~+@%=,-]/.test(text(n)) && (/(^|\s)\/\S*\/$/.test(text(n - 1)) || (joins(n - 1, depth + 1) && /\S+\/$/.test(text(n - 1)))))
+    );
     term.registerLinkProvider({
       provideLinks: (y, cb) => {
         let s = y - 1, e = y - 1;
@@ -311,6 +314,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
         const links = [];
         for (const m of str.matchAll(/(?<![\w.:/~-])\/[\w.~+@%=,/-]+/g)) {
           const path = m[0].replace(/[.,]+$/, '');
+          if (/^\/+$/.test(path)) continue;
           const start = pos(m.index), end = pos(m.index + path.length - 1);
           if (start.y <= y && end.y >= y) links.push({ range: { start, end }, text: path, activate: () => this._download(path, sessionId) });
         }
@@ -322,7 +326,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
   async _download(path, sessionId) {
     const res = await this.encryptedFetch('/api/download', { path, sessionId });
     const d = res.data || {};
-    if (!res.ok || !d.data) {
+    if (!res.ok || typeof d.data !== 'string') {
       if (window.TuiDialog && window.TuiDialog.toast) window.TuiDialog.toast(`Download of ${path} failed: ${d.error || res.error || 'unknown error'}`, 'error');
       return;
     }
