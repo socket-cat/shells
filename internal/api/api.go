@@ -43,8 +43,6 @@ type Handler struct {
 	sshMgr  *ssh.Manager
 	brand   *branding.Store
 
-	startTime time.Time
-
 	// Per-key sliding-window admission limiter shared by all api endpoints
 	// (keys carry an endpoint prefix + client IP).
 	rateLimiter *util.RateLimiter
@@ -78,7 +76,6 @@ func New(cfg *config.Config, mgr *session.Manager, authStore *auth.Store, sshMgr
 		auth:        authStore,
 		sshMgr:      sshMgr,
 		brand:       brand,
-		startTime:   time.Now(),
 		rateLimiter: util.NewRateLimiter(),
 	}
 	if mgr != nil {
@@ -587,10 +584,7 @@ func parseBackend(body map[string]any) *session.Backend {
 	if btype == "" {
 		return nil
 	}
-	port := 22
-	if p, ok := raw["port"].(float64); ok {
-		port = int(p)
-	}
+	port := portOr22(raw["port"])
 	connectionID, _ := raw["connectionId"].(string)
 	if connectionID != "" && ssh.ValidateConnectionID(connectionID) != nil {
 		connectionID = ""
@@ -630,4 +624,11 @@ func (h *Handler) rateAllow(key string, limit int, window time.Duration) bool {
 
 func (h *Handler) clientIP(r *http.Request) string {
 	return util.ClientIP(r, h.cfg.TrustProxy)
+}
+
+func portOr22(v any) int {
+	if p, ok := v.(float64); ok {
+		return int(p)
+	}
+	return 22
 }

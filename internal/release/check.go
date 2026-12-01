@@ -252,11 +252,10 @@ func downloadAndVerify(ctx context.Context, cfg Config, url, wantHex, dest strin
 
 	// Unique temp in the binary's dir (O_EXCL) so concurrent applies can't
 	// interleave writes into the same file.
-	tmp, err := os.CreateTemp(filepath.Dir(dest), ".shells-new-*.tmp")
+	f, err := os.CreateTemp(filepath.Dir(dest), ".shells-new-*.tmp")
 	if err != nil {
 		return err
 	}
-	f := tmp
 	hasher := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, hasher), io.LimitReader(resp.Body, maxBinarySize+1))
 	if err != nil {

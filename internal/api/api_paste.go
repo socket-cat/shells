@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -446,11 +447,7 @@ func evictOldest(dir string, incomingBytes int64) {
 		totalSize += info.Size()
 	}
 
-	for i := 1; i < len(files); i++ {
-		for j := i; j > 0 && files[j].modTime.Before(files[j-1].modTime); j-- {
-			files[j], files[j-1] = files[j-1], files[j]
-		}
-	}
+	slices.SortFunc(files, func(a, b fileInfo) int { return a.modTime.Compare(b.modTime) })
 
 	for _, f := range files {
 		if totalSize+incomingBytes <= maxPasteDirBytes && len(files) < maxPasteDirFiles {

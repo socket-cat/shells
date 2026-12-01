@@ -116,10 +116,7 @@ func (h *Handler) handleSSHProbe(w http.ResponseWriter, body map[string]any, r *
 	}
 	host, _ := body["host"].(string)
 	user, _ := body["user"].(string)
-	port := 22
-	if p, ok := body["port"].(float64); ok {
-		port = int(p)
-	}
+	port := portOr22(body["port"])
 	if err := ssh.ValidateParams(host, user, port); err != nil {
 		util.SendJSON(w, 200, map[string]any{"error": err.Error()}, nil)
 		return
@@ -147,10 +144,7 @@ func (h *Handler) handleSSHSetup(w http.ResponseWriter, body map[string]any, r *
 
 	host, _ := body["host"].(string)
 	user, _ := body["user"].(string)
-	port := 22
-	if p, ok := body["port"].(float64); ok {
-		port = int(p)
-	}
+	port := portOr22(body["port"])
 	password, _ := body["password"].(string)
 	if u, _ := body["url"].(string); u != "" {
 		h.handleShellsSetup(w, u, password)
