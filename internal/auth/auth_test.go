@@ -9,7 +9,7 @@ import (
 )
 
 func TestHasAllowedOrigin(t *testing.T) {
-	s := NewStore("")
+	s := NewStore()
 	for _, c := range []struct {
 		name, host, origin, fwd string
 		want                    bool

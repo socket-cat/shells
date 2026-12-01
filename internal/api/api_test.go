@@ -127,8 +127,7 @@ func TestSessionsCommandNotFoundOverWire(t *testing.T) {
 	// Exercise the full encrypted HTTP path a browser would use: session token
 	// + AES-GCM payload → ServeHTTP → decrypted response with the error code.
 	cfg := apiTestConfig(t)
-	cfg.AppToken = "test-app-token"
-	authStore := auth.NewStore(cfg.AppToken)
+	authStore := auth.NewStore()
 	mgr, err := session.New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -383,11 +382,10 @@ func TestSessionsSSHBadCwdOverWire(t *testing.T) {
 	}
 
 	cfg := apiTestConfig(t)
-	cfg.AppToken = "test-app-token"
 	cfg.SSHAvailable = true
 	cfg.SSHKeysDir = keyDir
 	cfg.SSHConnectionsFile = filepath.Join(keyDir, "ssh-connections.json")
-	authStore := auth.NewStore(cfg.AppToken)
+	authStore := auth.NewStore()
 	mgr, err := session.New(cfg)
 	if err != nil {
 		t.Fatal(err)

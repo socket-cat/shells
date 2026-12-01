@@ -78,7 +78,7 @@ func TestPreAuthRejectClosesAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(cfg, mgr, auth.NewStore(""))
+	h := New(cfg, mgr, auth.NewStore())
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 

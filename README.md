@@ -90,7 +90,6 @@ passes stdin byte for byte, like `ssh host cmd`.
 | `SHELLS_DEFAULT_SHELL` | auto-detected | Shell binary to spawn |
 | `SHELLS_KEY_DIR` | `~/.socket.cat/config/shells` | Keys + state directory |
 | `SHELLS_TLS` | `on` unless `SHELLS_HOST` is loopback | Self-signed HTTPS on the same port as plain http |
-| `SHELLS_TOKEN` | random | Admin bearer API token (`X-Shells-Token`) |
 | `SHELLS_UPDATE_CHECK` | `true` | Self-update check (opt-out) |
 
 ## Build from source

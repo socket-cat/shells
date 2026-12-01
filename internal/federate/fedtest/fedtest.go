@@ -82,7 +82,7 @@ func start(t *testing.T, noPipe bool) *Remote {
 	if rm.Mgr, err = session.New(cfg); err != nil {
 		t.Fatal(err)
 	}
-	authStore := auth.NewStore("")
+	authStore := auth.NewStore()
 	wsH := wshandler.New(cfg, rm.Mgr, authStore)
 	wsH.RegisterSessionEvents()
 	wsH.NoPipe = noPipe

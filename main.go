@@ -86,7 +86,7 @@ func main() {
 		log.Fatalf("session manager: %v", err)
 	}
 
-	authStore := auth.NewStore(cfg.AppToken)
+	authStore := auth.NewStore()
 
 	// Periodic token cleanup.
 	go func() {
@@ -143,11 +143,7 @@ func main() {
 			log.Fatalf("selftls: %v", err)
 		}
 	}
-	var note string
-	if n := tokenLogNote(cfg.TokenSource); n != "" {
-		note = " " + n
-	}
-	log.Printf("Shells v%s listening on %s://%s%s", version, scheme, addr, note)
+	log.Printf("Shells v%s listening on %s://%s", version, scheme, addr)
 	log.Printf("State dir: %s", cfg.ServerKeyDir)
 	switch cfg.SecretSource {
 	case "generated":
@@ -298,18 +294,4 @@ func (d dropHandshakeEOF) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	return d.w.Write(p)
-}
-
-// tokenLogNote describes where the app auth token came from WITHOUT printing
-// any substring of it: tokens are bearer credentials and startup logs are
-// routinely shipped to remote aggregation, so only the source is named.
-// When auto-generated (the default), no note is printed to avoid confusing
-// operators who authenticate via E2E secret.
-func tokenLogNote(source string) string {
-	switch source {
-	case "env":
-		return "(auth token from $SHELLS_TOKEN)"
-	default:
-		return ""
-	}
 }

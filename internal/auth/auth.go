@@ -32,7 +32,7 @@ type Store struct {
 }
 
 // NewStore creates a token store.
-func NewStore(_ string) *Store {
+func NewStore() *Store {
 	return &Store{
 		tokens: make(map[string]*tokenEntry),
 	}
