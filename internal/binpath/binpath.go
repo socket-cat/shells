@@ -24,9 +24,8 @@ const (
 )
 
 var (
-	mu          sync.RWMutex
-	binaries    []string
-	lastRefresh time.Time
+	mu       sync.RWMutex
+	binaries []string
 )
 
 // Init loads the initial binary list and starts a background refresh goroutine.
@@ -50,7 +49,6 @@ func refresh() {
 
 	mu.Lock()
 	binaries = list
-	lastRefresh = time.Now()
 	mu.Unlock()
 }
 

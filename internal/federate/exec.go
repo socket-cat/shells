@@ -262,6 +262,23 @@ func (c *client) relay(sid, marker string, in io.Reader, out io.Writer, sigs <-c
 	}
 	code, haveCode := 0, false
 	var grace <-chan time.Time
+	pushOut := func(b []byte) (int, bool, error) {
+		done, err := write(b)
+		if errors.Is(err, syscall.EPIPE) {
+			return 128 + int(syscall.SIGPIPE), true, nil // `| head`: quiet, like a local pipeline
+		}
+		if err != nil {
+			return 0, true, err
+		}
+		if ended = done; ended && haveCode {
+			exited = true
+			return code, true, nil
+		}
+		if ended {
+			grace = time.After(tailWait) // for the exit frame
+		}
+		return 0, false, nil
+	}
 	for {
 		select {
 		case <-gateTimeout:
@@ -304,15 +321,8 @@ func (c *client) relay(sid, marker string, in io.Reader, out io.Writer, sigs <-c
 					grace = time.After(idle)
 				}
 				if gated && !ended {
-					if done, err := write(plain[16:]); errors.Is(err, syscall.EPIPE) {
-						return 128 + int(syscall.SIGPIPE), nil // `| head`: quiet, like a local pipeline
-					} else if err != nil {
-						return 0, err
-					} else if ended = done; ended && haveCode {
-						exited = true
-						return code, nil
-					} else if ended {
-						grace = time.After(tailWait) // for the exit frame
+					if ret, stop, err := pushOut(plain[16:]); stop {
+						return ret, err
 					}
 				} else if !gated {
 					if pre = append(pre, plain[16:]...); len(pre) > 1<<20 {
@@ -343,15 +353,8 @@ func (c *client) relay(sid, marker string, in io.Reader, out io.Writer, sigs <-c
 			}
 			if i := bytes.Index(pre, start); !gated && i >= 0 {
 				gated, gateTimeout = true, nil
-				if done, err := write(pre[i+len(start):]); errors.Is(err, syscall.EPIPE) {
-					return 128 + int(syscall.SIGPIPE), nil
-				} else if err != nil {
-					return 0, err
-				} else if ended = done; ended && haveCode {
-					exited = true
-					return code, nil
-				} else if ended {
-					grace = time.After(tailWait)
+				if ret, stop, err := pushOut(pre[i+len(start):]); stop {
+					return ret, err
 				}
 				pre = nil
 				go c.pump(sidBuf, in, tty)
