@@ -307,3 +307,27 @@ func TestStopSignals(t *testing.T) {
 		t.Error("SIGHUP caught although the launch ignored it (nohup)")
 	}
 }
+
+// TestStartChildClosesFds: the supervisor restarts children for as long as it
+// runs, so each start must leave no parent fd behind (log file, /dev/null).
+func TestStartChildClosesFds(t *testing.T) {
+	if _, err := os.Stat("/proc/self/fd"); err != nil {
+		t.Skip("needs /proc/self/fd")
+	}
+	count := func() int { e, _ := os.ReadDir("/proc/self/fd"); return len(e) }
+	logPath := filepath.Join(t.TempDir(), "log")
+	if c, err := startChild("/bin/true", logPath, false); err == nil {
+		_ = c.Wait() // warm up lazily opened fds
+	}
+	before := count()
+	for i := 0; i < 5; i++ {
+		c, err := startChild("/bin/true", logPath, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Wait()
+	}
+	if after := count(); after != before {
+		t.Fatalf("fds %d -> %d after 5 child starts", before, after)
+	}
+}

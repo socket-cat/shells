@@ -172,11 +172,9 @@ func startChild(binary, logPath string, refused bool) (*exec.Cmd, error) {
 	if refused {
 		cmd.Env = append(cmd.Env, "SHELLS_UPDATE_REFUSED=1")
 	}
+	var logf *os.File
 	if logPath != "" {
-		if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			cmd.Stdout = f
-			cmd.Stderr = f
-		}
+		logf = openLog(cmd, logPath)
 	} else {
 		// No LOG: inherit the parent's stdio. (Leaving Stdout/Stderr nil
 		// would silence the child entirely — nil means /dev/null in os/exec,
@@ -184,13 +182,35 @@ func startChild(binary, logPath string, refused bool) (*exec.Cmd, error) {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 	}
-	if devnull, err := os.Open(os.DevNull); err == nil {
-		cmd.Stdin = devnull
-	}
-	if err := cmd.Start(); err != nil {
+	if err := startClosing(cmd, logf); err != nil {
 		return nil, err
 	}
 	return cmd, nil
+}
+
+// openLog points cmd's stdout and stderr at logPath (append); nil if it can't.
+func openLog(cmd *exec.Cmd, logPath string) *os.File {
+	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil
+	}
+	cmd.Stdout, cmd.Stderr = f, f
+	return f
+}
+
+// startClosing starts cmd with stdin on /dev/null, then closes the parent's
+// copies of logf and /dev/null: the child holds its own, and a supervisor
+// that restarts children would otherwise leak two fds per start.
+func startClosing(cmd *exec.Cmd, logf *os.File) error {
+	devnull, err := os.Open(os.DevNull)
+	if err == nil {
+		cmd.Stdin = devnull
+		defer devnull.Close()
+	}
+	if logf != nil {
+		defer logf.Close()
+	}
+	return cmd.Start()
 }
 
 func childEnv(binary string) []string {
@@ -310,16 +330,11 @@ func preflight(newBin string, testPort int, logPath string) bool {
 	cmd.Env = childEnv(newBin)
 	portStr := strconv.Itoa(testPort)
 	cmd.Env = setEnv(setEnv(cmd.Env, "SHELLS_PORT", portStr), "PORT", portStr)
+	var logf *os.File
 	if logPath != "" {
-		if f, err := os.OpenFile(logPath+".preflight", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			cmd.Stdout = f
-			cmd.Stderr = f
-		}
+		logf = openLog(cmd, logPath+".preflight")
 	}
-	if devnull, err := os.Open(os.DevNull); err == nil {
-		cmd.Stdin = devnull
-	}
-	if err := cmd.Start(); err != nil {
+	if err := startClosing(cmd, logf); err != nil {
 		return false
 	}
 	defer func() {
