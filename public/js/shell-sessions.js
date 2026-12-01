@@ -714,53 +714,37 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
   },
 
   async sendWs(msg) {
-    if (this.ws && this.ws.readyState === 1 && this._wsReady) {
-      if (msg.type === 'data') {
-        const payload = msg.data;
-        const sid = msg.sid;
+    if (!this.ws || this.ws.readyState !== 1 || !this._wsReady) return false;
+    const isData = msg.type === 'data';
+    const payload = isData ? msg.data : null;
+    const sid = isData ? msg.sid : null;
 
-        this._sendQueue = this._sendQueue.then(async () => {
-          try {
-            const sidBuf = window.ShellsCrypto.sidToBuffer(sid);
-            const dataBuf = (typeof payload === 'string') ? new TextEncoder().encode(payload) : payload;
-            const plaintext = new Uint8Array(16 + dataBuf.length);
-            plaintext.set(sidBuf);
-            plaintext.set(dataBuf, 16);
-
-            const encrypted = await window.ShellsCrypto.encrypt(this.cryptoState, plaintext);
-            const frame = new Uint8Array(1 + encrypted.length);
-            frame[0] = 0; // MSG_TYPE_DATA
-            frame.set(encrypted, 1);
-            if (this.ws && this.ws.readyState === 1) {
-              this.ws.send(frame.buffer);
-            }
-          } catch (e) {
-            console.error('[WS] Encryption error:', e);
-          }
-        }).catch(err => {
-          console.error('[WS] Queue error:', err);
-        });
-        return true;
-      }
-      
-      this._sendQueue = this._sendQueue.then(async () => {
-        try {
-          const encrypted = await window.ShellsCrypto.encrypt(this.cryptoState, JSON.stringify(msg));
-          const frame = new Uint8Array(1 + encrypted.length);
-          frame[0] = 1; // MSG_TYPE_CONTROL
-          frame.set(encrypted, 1);
-          if (this.ws && this.ws.readyState === 1) {
-            this.ws.send(frame.buffer);
-          }
-        } catch (e) {
-          console.error('[WS] Encryption error:', e);
+    this._sendQueue = this._sendQueue.then(async () => {
+      try {
+        let plaintext;
+        if (isData) {
+          const sidBuf = window.ShellsCrypto.sidToBuffer(sid);
+          const dataBuf = (typeof payload === 'string') ? new TextEncoder().encode(payload) : payload;
+          plaintext = new Uint8Array(16 + dataBuf.length);
+          plaintext.set(sidBuf);
+          plaintext.set(dataBuf, 16);
+        } else {
+          plaintext = JSON.stringify(msg);
         }
-      }).catch(err => {
-        console.error('[WS] Queue error:', err);
-      });
-      return true;
-    }
-    return false;
+        const encrypted = await window.ShellsCrypto.encrypt(this.cryptoState, plaintext);
+        const frame = new Uint8Array(1 + encrypted.length);
+        frame[0] = isData ? 0 : 1; // MSG_TYPE_DATA : MSG_TYPE_CONTROL
+        frame.set(encrypted, 1);
+        if (this.ws && this.ws.readyState === 1) {
+          this.ws.send(frame.buffer);
+        }
+      } catch (e) {
+        console.error('[WS] Encryption error:', e);
+      }
+    }).catch(err => {
+      console.error('[WS] Queue error:', err);
+    });
+    return true;
   },
 
   /**
@@ -873,17 +857,16 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
     });
     if (res.status === 204) return { ok: true, status: 204, data: null };
     try {
+      let data;
       if (res.headers.get('x-shells-encrypted') === '1') {
         const raw = await res.json();
         const decrypted = await window.ShellsCrypto.decryptPayload(this.cryptoState.apiKey, raw.nonce, raw.ciphertext);
-        const data = JSON.parse(decrypted);
-        if (data && data.error) return { ok: false, status: res.status, data, error: data.error };
-        if (!res.ok) return { ok: false, status: res.status, data, error: (data && data.error) || `HTTP ${res.status}` };
-        return { ok: true, status: res.status, data };
+        data = JSON.parse(decrypted);
+      } else {
+        data = await res.json();
       }
-      const data = await res.json();
       if (data && data.error) return { ok: false, status: res.status, data, error: data.error };
-      if (!res.ok) return { ok: false, status: res.status, data, error: (data && data.error) || `HTTP ${res.status}` };
+      if (!res.ok) return { ok: false, status: res.status, data, error: `HTTP ${res.status}` };
       return { ok: true, status: res.status, data };
     } catch (e) {
       return { ok: false, status: res.status, data: null, error: e.message };
@@ -1120,9 +1103,6 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
   },
 
   _pendingSwitcherSessions: null,
-  _loadDotFrame: 0,
-  _loadDotTimer: null,
-
   _switcherFallbackTimer: null,
 
 
