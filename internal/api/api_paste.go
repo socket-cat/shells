@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -447,7 +446,13 @@ func evictOldest(dir string, incomingBytes int64) {
 		totalSize += info.Size()
 	}
 
-	slices.SortFunc(files, func(a, b fileInfo) int { return a.modTime.Compare(b.modTime) })
+	// ponytail: insertion sort, O(n²) but n ≤ maxPasteDirFiles (50). slices.SortFunc
+	// instantiates pdqsort for this struct shape and adds ~12 KB to the binary.
+	for i := 1; i < len(files); i++ {
+		for j := i; j > 0 && files[j].modTime.Before(files[j-1].modTime); j-- {
+			files[j], files[j-1] = files[j-1], files[j]
+		}
+	}
 
 	for _, f := range files {
 		if totalSize+incomingBytes <= maxPasteDirBytes && len(files) < maxPasteDirFiles {
