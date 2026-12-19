@@ -150,7 +150,7 @@ func (m *Manager) Probe(host, user string, port int) (*ProbeResult, error) {
 
 	if err == nil && strings.Contains(outputStr, marker) {
 		hostname := parseProbeOutput(outputStr, marker)
-		conn := m.findByHostUser(host, user, port)
+		conn := m.FindByHostUser(host, user, port)
 		if conn != nil {
 			if hostname != "" && conn.Hostname == "" {
 				conn.Hostname = hostname

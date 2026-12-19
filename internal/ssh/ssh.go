@@ -132,11 +132,6 @@ func (m *Manager) FindByID(id string) *Connection {
 // FindByHostUser returns a copy of the connection matching host+user+port,
 // or nil. Safe to call concurrently (internal lock, value copy).
 func (m *Manager) FindByHostUser(host, user string, port int) *Connection {
-	return m.findByHostUser(host, user, port)
-}
-
-// findByHostUser returns a copy of the connection matching host+user+port.
-func (m *Manager) findByHostUser(host, user string, port int) *Connection {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.connections {
