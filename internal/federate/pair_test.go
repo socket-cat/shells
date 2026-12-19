@@ -170,6 +170,11 @@ func TestRepair(t *testing.T) {
 	if _, err := federate.Call(keys, id, "/api/ls", map[string]any{"path": ""}); err != nil {
 		t.Fatalf("call before the drop (pools a live client): %v", err)
 	}
+	codes0 := len(sc.origins)
+	rm.StaleTokens.Store(1) // the remote's own 401 (stale pooled token), pairing still good
+	if _, err := federate.Call(keys, id, "/api/ls", map[string]any{"path": ""}); err != nil || len(sc.origins) != codes0 {
+		t.Fatalf("stale token must retry on a fresh client, not re-pair: %v, %d codes minted", err, len(sc.origins)-codes0)
+	}
 	g2 := sid2 // socket.cat dropped sid: the relay now maps only sid2
 	rm.GUC.Store(&g2)
 	sc.sid = sid2

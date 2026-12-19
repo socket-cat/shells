@@ -53,6 +53,9 @@ type Remote struct {
 	// GUC, when set, gates every request on that GUC cookie with a 401, as
 	// the socket.cat relay does.
 	GUC atomic.Pointer[string]
+	// StaleTokens answers that many /api requests with the remote's own
+	// plain 401, as for a token whose socket closed.
+	StaleTokens atomic.Int32
 }
 
 // Start runs a remote until the test ends, CheckOrigin on.
@@ -99,6 +102,12 @@ func start(t *testing.T, noPipe bool) *Remote {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") && rm.StaleTokens.Add(-1) >= 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error":"Unauthorized"}`))
+			return
 		}
 		mux.ServeHTTP(w, r)
 	}))

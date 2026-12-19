@@ -332,7 +332,10 @@ var ErrWrongSecret = errors.New("wrong secret: the remote's proof does not match
 
 // APIError is an error reply of the remote's /api, with its machine code
 // (e.g. cwd_unusable, command_not_found) when it sent one.
-type APIError struct{ Path, Msg, Code string }
+type APIError struct {
+	Path, Msg, Code string
+	Status          int // HTTP status of a reply the remote did not encrypt; 0 otherwise
+}
 
 func (e *APIError) Error() string { return e.Path + ": " + e.Msg }
 
@@ -363,6 +366,21 @@ func Call(keysDir, id, path string, body map[string]any) (map[string]any, error)
 		drop(id, nil)
 		return nil, err
 	}
+	out, err := callOnce(id, r, path, body)
+	// A plain 401 is sent before the request is handled: the remote no
+	// longer knows the pooled client's token (its socket closed), or the
+	// relay no longer maps the pairing. The reply cannot tell which, so retry
+	// once on a fresh client, whose handshake works or fails as
+	// ErrRelayRefused.
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusUnauthorized {
+		drop(id, nil)
+		out, err = callOnce(id, r, path, body)
+	}
+	return out, err
+}
+
+func callOnce(id string, r *remote, path string, body map[string]any) (map[string]any, error) {
 	p, err := take(id, r)
 	if err != nil {
 		return nil, err
@@ -491,12 +509,12 @@ func (c *client) call(path string, body map[string]any) (map[string]any, error) 
 	_ = json.Unmarshal(data, &out)
 	if msg, _ := out["error"].(string); msg != "" && encrypted { // a plain body is anyone's on the route: only its status counts
 		code, _ := out["code"].(string)
-		return nil, &APIError{path, msg, code}
+		return nil, &APIError{Path: path, Msg: msg, Code: code}
 	}
-	if !encrypted && res.StatusCode == http.StatusUnauthorized && c.r.GUC != "" {
-		return nil, ErrRelayRefused // the relay dropped the pairing under a live client; not an APIError, so Call drops it
+	if !encrypted {
+		return nil, &APIError{Path: path, Msg: res.Status, Status: res.StatusCode}
 	}
-	if !encrypted || res.StatusCode >= 300 || out == nil {
+	if res.StatusCode >= 300 || out == nil {
 		return nil, &APIError{Path: path, Msg: res.Status}
 	}
 	return out, nil
