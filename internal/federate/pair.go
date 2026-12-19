@@ -116,7 +116,7 @@ func forgetPairing(origin string) {
 }
 
 // Unpair ends the relay session of a connection being removed (best effort:
-// an unused one also expires after 7 idle days).
+// an unused one also expires after long disuse).
 func Unpair(keysDir, id string) {
 	if r, err := load(keysDir, id); err == nil && validSID(r.GUC) {
 		_, _, _ = pairCall("unpair", r.GUC)
@@ -130,7 +130,7 @@ func validSID(s string) bool {
 }
 
 // relayRefused: the relay answers 401 to a GUC it does not map (expired after
-// 7 idle days, revoked, or never paired).
+// long disuse, revoked, or never paired).
 func relayRefused(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "handshake refused: 401")
 }
