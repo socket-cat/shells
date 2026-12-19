@@ -277,22 +277,36 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
     }
   },
 
-  // ── Download ──
-  // Absolute paths in the output are links: a click saves the file, read on
-  // the session's host by /api/download (10 MB cap, like uploads). A path a TUI
-  // hard-wraps after a `/` (next row indented, not isWrapped) is one link.
-  // ponytail: only breaks right after a `/` are joined, and wide (CJK) chars
-  // before a path on its row shift the link's columns.
+  // ── Links (URLs + absolute paths) ──
+  // URLs open in a new tab (noopener); absolute paths download the file via
+  // /api/download (10 MB cap, like uploads). Joins xterm soft wraps, TUI hard
+  // wraps after `/`, and hard wraps that reach term.cols.
+  // ponytail: wide (CJK) chars before a link on its row shift the link's columns.
   _pathLinks(term, sessionId) {
     const line = (n) => term.buffer.active.getLine(n);
     const text = (n) => {
       const l = line(n), next = line(n + 1);
       return l ? l.translateToString(!(next && next.isWrapped)) : '';
     };
+    const atEdge = (p) => p.endsWith('/') || p.length >= (term.cols || 80);
+    const cont = (s) => /^\s*(?![-*•]\s)[\w.~+@%=,/?&#:-]/.test(s);
+    const tail = (n, depth) => {
+      const p = text(n);
+      return atEdge(p) && (
+        /(^|\s)(?:https?:\/\/|\/)\S+$/i.test(p) ||
+        (depth < 20 && joins(n, depth + 1) && /\S+$/.test(p))
+      );
+    };
     const joins = (n, depth = 0) => n > 0 && depth < 20 && !!line(n) && (
-      line(n).isWrapped ||
-      (/^\s*[\w.~+@%=,-]/.test(text(n)) && (/(^|\s)\/\S*\/$/.test(text(n - 1)) || (joins(n - 1, depth + 1) && /\S+\/$/.test(text(n - 1)))))
+      line(n).isWrapped || (cont(text(n)) && tail(n - 1, depth))
     );
+    const validUrl = (u) => {
+      try {
+        const p = new URL(u);
+        const auth = p.username ? (p.password ? `${p.username}:${p.password}@` : `${p.username}@`) : '';
+        return u.toLowerCase().startsWith(`${p.protocol}//${auth}${p.host}`.toLowerCase());
+      } catch { return false; }
+    };
     term.registerLinkProvider({
       provideLinks: (y, cb) => {
         let s = y - 1, e = y - 1;
@@ -311,8 +325,16 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
           while (segs[k].at > i) k--;
           return { x: segs[k].x0 + i - segs[k].at + 1, y: segs[k].n + 1 };
         };
-        const links = [];
+        const links = [], urlSpans = [];
+        for (const m of str.matchAll(/https?:\/\/[^\s"'!*(){}|\\\^<>`]*[^\s"':,.!?{}|\\\^~\[\]`()<>]/gi)) {
+          const url = m[0];
+          if (!validUrl(url)) continue;
+          urlSpans.push([m.index, m.index + url.length]);
+          const start = pos(m.index), end = pos(m.index + url.length - 1);
+          if (start.y <= y && end.y >= y) links.push({ range: { start, end }, text: url, activate: () => window.open(url, '_blank', 'noopener') });
+        }
         for (const m of str.matchAll(/(?<![\w.:/~-])\/[\w.~+@%=,/-]+/g)) {
+          if (urlSpans.some(([a, b]) => m.index >= a && m.index < b)) continue;
           const path = m[0].replace(/[.,]+$/, '');
           if (/^\/+$/.test(path)) continue;
           const start = pos(m.index), end = pos(m.index + path.length - 1);

@@ -1311,7 +1311,6 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
     term.unicode.activeVersion = '11';
 
     term.loadAddon(new ClipboardAddon.ClipboardAddon());
-    term.loadAddon(new WebLinksAddon.WebLinksAddon());
     this._pathLinks(term, id);
 
     let searchAddon = null;
@@ -1483,7 +1482,7 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
             touchGesture.lastTapX = touch.clientX;
             touchGesture.lastTapY = touch.clientY;
           }
-          window._dispatchTerminalMouse(term, 'mousemove', touch.clientX, touch.clientY, 0); // hover first: web-links only activates a link it saw under the pointer
+          window._dispatchTerminalMouse(term, 'mousemove', touch.clientX, touch.clientY, 0); // hover first: xterm's linkifier only activates a link it saw under the pointer
           window._dispatchTerminalMouse(term, 'mousedown', touch.clientX, touch.clientY, 1);
           window._dispatchTerminalMouse(term, 'mouseup', touch.clientX, touch.clientY, 0);
           window._dispatchTerminalMouse(term, 'click', touch.clientX, touch.clientY, 0);

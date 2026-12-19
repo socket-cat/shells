@@ -64,7 +64,6 @@ const STATIC_ASSETS = [
   '/vendor/xterm-addon-webgl.js',
   '/vendor/xterm-addon-unicode11.js',
   '/vendor/xterm-addon-clipboard.js',
-  '/vendor/xterm-addon-web-links.js',
   '/vendor/xterm-addon-search.js',
   '/vendor/xterm.css',
   '/fonts/fira-code/index.css',
