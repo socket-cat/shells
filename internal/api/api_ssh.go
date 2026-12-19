@@ -217,7 +217,7 @@ func (h *Handler) handleSSHLs(w http.ResponseWriter, body map[string]any, r *htt
 		return
 	}
 	if conn.Kind == "shells" {
-		h.shellsForward(w, conn, "/api/ls", map[string]any{"path": remotePath}, map[string]any{"folders": []string{}})
+		h.shellsLs(w, conn, remotePath)
 		return
 	}
 

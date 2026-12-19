@@ -146,6 +146,10 @@ func dial(r *remote, learn *string, api bool) (*client, *ack, error) {
 	return c, &a, nil
 }
 
+// ErrRelayRefused: socket.cat no longer maps the stored pairing. Only the
+// picker pairs again (Repair): a CLI process could not redeem a code.
+var ErrRelayRefused = errors.New("socket.cat refused this server's pairing (expired after long disuse, or revoked on socket.cat or here): open the connection in the picker to pair again")
+
 // connect dials a remote added before: identity and salt must match the pins
 // in r, then the stored hash finishes the handshake. api: the caller will
 // make /api calls (dial's early connection). exec, when set, goes right
@@ -156,7 +160,7 @@ func dial(r *remote, learn *string, api bool) (*client, *ack, error) {
 func connect(r *remote, api bool, exec string) (*client, error) {
 	c, a, err := dial(r, nil, api)
 	if relayRefused(err) && r.GUC != "" {
-		return nil, errors.New("socket.cat refused this server's pairing (expired after long disuse, or revoked on socket.cat or here): add the connection again in the picker")
+		return nil, ErrRelayRefused
 	}
 	if err != nil {
 		return nil, err
@@ -488,6 +492,9 @@ func (c *client) call(path string, body map[string]any) (map[string]any, error) 
 	if msg, _ := out["error"].(string); msg != "" && encrypted { // a plain body is anyone's on the route: only its status counts
 		code, _ := out["code"].(string)
 		return nil, &APIError{path, msg, code}
+	}
+	if !encrypted && res.StatusCode == http.StatusUnauthorized && c.r.GUC != "" {
+		return nil, ErrRelayRefused // the relay dropped the pairing under a live client; not an APIError, so Call drops it
 	}
 	if !encrypted || res.StatusCode >= 300 || out == nil {
 		return nil, &APIError{Path: path, Msg: res.Status}

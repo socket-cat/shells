@@ -51,6 +51,28 @@ func (h *Handler) handleShellsSetup(w http.ResponseWriter, rawURL, secret string
 	util.SendJSON(w, 200, map[string]any{"id": c.ID, "kind": c.Kind, "host": c.Host, "port": c.Port, "hostname": c.Hostname, "keyReady": true}, nil)
 }
 
+// shellsLs is ssh-ls for a shells connection, the picker's first call on a
+// stored one: a pairing socket.cat refused is paired again here and answers
+// pair, as the probe does, so the picker approves the code and asks again.
+func (h *Handler) shellsLs(w http.ResponseWriter, conn *ssh.Connection, path string) {
+	body := map[string]any{"path": path}
+	out, err := federate.Call(h.cfg.SSHKeysDir, conn.ID, "/api/ls", body)
+	if errors.Is(err, federate.ErrRelayRefused) {
+		if err = federate.Repair(h.cfg.SSHKeysDir, conn.ID); err == nil {
+			out, err = federate.Call(h.cfg.SSHKeysDir, conn.ID, "/api/ls", body)
+		}
+	}
+	var pair *federate.PairError
+	switch {
+	case errors.As(err, &pair):
+		util.SendJSON(w, 200, map[string]any{"pair": map[string]string{"code": pair.Code, "url": pair.URL}}, nil)
+	case err != nil:
+		util.SendJSON(w, 200, map[string]any{"error": err.Error(), "folders": []string{}}, nil)
+	default:
+		util.SendJSON(w, 200, out, nil)
+	}
+}
+
 // shellsForward answers ls / which for a shells connection from the remote's
 // same endpoint; fallback is the empty reply ssh-ls / ssh-which give on error.
 func (h *Handler) shellsForward(w http.ResponseWriter, conn *ssh.Connection, path string, body, fallback map[string]any) {

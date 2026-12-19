@@ -474,7 +474,13 @@ window.ShellSessions = Object.assign(window.ShellSessions, {
     let home;
     if (isSSH) {
       recent = await this._fetchSshRecentPaths(backend);
-      const sshHome = await loadPath('');
+      let sshHome = await loadPath('');
+      while (sshHome && sshHome.pair) { // socket.cat dropped the pairing: approve a new code, no secret
+        if (loadStatusClose) { loadStatusClose(); loadStatusClose = null; }
+        lsCache.delete('');
+        if (!await this._approvePairing(this._connLabel(backend), sshHome.pair)) return;
+        sshHome = await loadPath('');
+      }
       if (!sshHome) {
         if (loadStatusClose) { loadStatusClose(); }
         const errBody = createFingerprintDialogBody(

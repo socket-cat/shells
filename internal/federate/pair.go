@@ -123,6 +123,31 @@ func Unpair(keysDir, id string) {
 	}
 }
 
+// Repair pairs a stored connection again after socket.cat refused its
+// session (ErrRelayRefused): a PairError with the code to approve, then, once
+// approved, the new session stored in the credential. The secret's hash is
+// untouched, so no secret is asked. Server only: the pairing map is this
+// process's memory.
+func Repair(keysDir, id string) error {
+	r, err := load(keysDir, id)
+	if err != nil {
+		return err
+	}
+	if r.GUC == "" {
+		return ErrRelayRefused
+	}
+	guc, err := relaySession(r.URL)
+	if err != nil {
+		return err
+	}
+	r.GUC = guc
+	if err := save(keysDir, id, r); err != nil {
+		return err
+	}
+	forgetPairing(r.URL)
+	return nil
+}
+
 // validSID: a socket.cat session id (and device), 32 URL-safe base64 chars;
 // it becomes a header value, so nothing else gets through.
 func validSID(s string) bool {

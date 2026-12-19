@@ -147,3 +147,53 @@ func TestPairingNeverOnFirstUse(t *testing.T) {
 		t.Fatalf("the MITM received %q", seen)
 	}
 }
+
+// TestRepair: a stored connection whose pairing socket.cat dropped pairs
+// again without the secret, in the server (Repair); a CLI run mints no code.
+func TestRepair(t *testing.T) {
+	rm := fedtest.Start(t)
+	g := sid
+	rm.GUC.Store(&g)
+	sc := &socketCat{sid: sid, approved: true}
+	stub := httptest.NewServer(sc)
+	defer stub.Close()
+	defer federate.SetPairing(stub.URL, "127.0.0.1", rm.Roots(t))()
+	keys := filepath.Join(rm.Dir, "ssh-keys")
+	var pe *federate.PairError
+	if err := federate.Probe(rm.URL); !errors.As(err, &pe) {
+		t.Fatalf("first probe: %v", err)
+	}
+	if err := federate.Setup(keys, id, rm.URL, []byte(fedtest.Secret)); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	if _, err := federate.Call(keys, id, "/api/ls", map[string]any{"path": ""}); err != nil {
+		t.Fatalf("call before the drop (pools a live client): %v", err)
+	}
+	g2 := sid2 // socket.cat dropped sid: the relay now maps only sid2
+	rm.GUC.Store(&g2)
+	sc.sid = sid2
+	codes := len(sc.origins)
+	if _, err := federate.Call(keys, id, "/api/ls", map[string]any{"path": ""}); !errors.Is(err, federate.ErrRelayRefused) {
+		t.Fatalf("pooled call on a dropped pairing: %v", err)
+	}
+	if r := run(t, keys, "true", "", nil); !errors.Is(r.err, federate.ErrRelayRefused) || len(sc.origins) != codes {
+		t.Fatalf("run on a dropped pairing: %+v, %d codes minted", r, len(sc.origins)-codes)
+	}
+	if _, err := federate.Call(keys, id, "/api/ls", map[string]any{"path": ""}); !errors.Is(err, federate.ErrRelayRefused) {
+		t.Fatalf("call on a dropped pairing: %v", err)
+	}
+	if err := federate.Repair(keys, id); !errors.As(err, &pe) || len(sc.origins) != codes+1 {
+		t.Fatalf("repair before approval: %v", err)
+	}
+	if err := federate.Repair(keys, id); err != nil {
+		t.Fatalf("repair after approval: %v", err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(keys, id+".shells"))
+	if !strings.Contains(string(raw), `"guc": "`+sid2+`"`) {
+		t.Fatalf("credential keeps the dead session: %s", raw)
+	}
+	if r := run(t, keys, "echo hi", "", nil); r.err != nil || r.out != "hi\n" {
+		t.Fatalf("run after repair: %+v", r)
+	}
+}
