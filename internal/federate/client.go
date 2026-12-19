@@ -156,7 +156,7 @@ func dial(r *remote, learn *string, api bool) (*client, *ack, error) {
 func connect(r *remote, api bool, exec string) (*client, error) {
 	c, a, err := dial(r, nil, api)
 	if relayRefused(err) && r.GUC != "" {
-		return nil, errors.New("socket.cat refused this server's pairing (unused for 7 days, or revoked): add the connection again in the picker")
+		return nil, errors.New("socket.cat refused this server's pairing (expired after long disuse, or revoked on socket.cat or here): add the connection again in the picker")
 	}
 	if err != nil {
 		return nil, err

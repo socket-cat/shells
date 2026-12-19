@@ -33,7 +33,7 @@ func (e *PairError) Error() string { return "approve code " + e.Code + " at " + 
 // pairing: per origin, the pending device (polled on each probe) or the
 // approved session, until Setup stores it in <id>.shells. In memory: a
 // restart in between costs a new code; the unused session expires in
-// socket.cat's 7-day idle GC.
+// socket.cat's idle GC.
 // ponytail: one lock held across the socket.cat call (15 s timeout), so a
 // slow socket.cat stalls other origins' probes too; per-origin locks if
 // pairings ever overlap.
