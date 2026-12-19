@@ -360,6 +360,10 @@ func (h *Handler) handleDownload(w http.ResponseWriter, r *http.Request, body ma
 		return
 	}
 	sid, _ := body["sessionId"].(string)
+	if sid != "" && h.manager != nil && h.manager.Get(sid) == nil {
+		util.SendJSON(w, 200, map[string]any{"error": "session not found"}, nil) // never fall back to this host's file
+		return
+	}
 	var raw []byte
 	var err error
 	switch b := h.remoteBackend(sid); {

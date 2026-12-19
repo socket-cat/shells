@@ -10,6 +10,7 @@ import (
 	cryptorand "crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -536,8 +537,24 @@ func (m *Manager) ReadRemoteFile(ctx context.Context, b *session.Backend, remote
 	if err != nil {
 		return nil, err
 	}
-	out, err := cmd.Output()
+	// The cap is enforced here: head -c runs on the remote, which may ignore it.
+	pipe, err := cmd.StdoutPipe()
 	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("not a readable file on the remote")
+	}
+	out, rerr := io.ReadAll(io.LimitReader(pipe, int64(max)+1))
+	if rerr != nil || len(out) > max {
+		cmd.Process.Kill()
+		cmd.Wait()
+		if rerr != nil {
+			return nil, fmt.Errorf("not a readable file on the remote")
+		}
+		return out, nil // caller rejects len > max
+	}
+	if err := cmd.Wait(); err != nil {
 		return nil, fmt.Errorf("not a readable file on the remote")
 	}
 	return out, nil

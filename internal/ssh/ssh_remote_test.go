@@ -4,11 +4,13 @@
 package ssh
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"shells/internal/session"
 )
@@ -150,5 +152,22 @@ func TestKeyScripts(t *testing.T) {
 		if b, _ := os.ReadFile(want); len(b) != 0 {
 			t.Fatalf("dangling=%v: key not removed: %q", dangling, b)
 		}
+	}
+}
+
+// TestReadRemoteFileCapsHostileRemote: a remote that ignores `head -c` and
+// streams forever is cut at max+1 bytes by the gateway, not buffered whole.
+func TestReadRemoteFileCapsHostileRemote(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\n[ \"$1\" = -V ] && { echo OpenSSH_9.9p1 >&2; exit 0; }\nexec yes\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m := NewManager(testConfig(t.TempDir()))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := m.ReadRemoteFile(ctx, &session.Backend{Host: "h", User: "u"}, "/f", 1000)
+	if err != nil || len(out) != 1001 || ctx.Err() != nil {
+		t.Fatalf("got len=%d err=%v ctx=%v; want 1001 bytes before the deadline", len(out), err, ctx.Err())
 	}
 }

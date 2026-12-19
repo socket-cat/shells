@@ -316,4 +316,11 @@ func TestHandleDownloadLocal(t *testing.T) {
 			t.Fatalf("%s: want error, got %v", p, out)
 		}
 	}
+	// A dead or unknown session must not fall back to this host's file.
+	hm, _ := newTestHandler(t, &config.Config{})
+	w := httptest.NewRecorder()
+	hm.handleDownload(w, httptest.NewRequest("POST", "/api/download", nil), map[string]any{"path": file, "sessionId": "gone"})
+	if !strings.Contains(w.Body.String(), "session not found") {
+		t.Fatalf("unknown session: %s", w.Body.String())
+	}
 }
