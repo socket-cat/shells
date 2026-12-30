@@ -293,7 +293,7 @@ window.ShellSessions = {
   activeId: null,
   masterId: null,
   _bellSuppressed: true,
-  layoutMode: 'auto',
+  layoutMode: 'columns',
   _fontSize: null,
   _searchState: null,
   _searchDecorations: null,

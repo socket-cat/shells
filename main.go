@@ -149,11 +149,12 @@ func main() {
 	case "generated":
 		log.Printf(`
 ================================================================================
- E2E secret (auto-generated on first launch — required to sign in to the app):
+ E2E secret (random for this launch only — required to sign in to the app):
 
    %s
 
- Saved to %s — edit that file to change it.
+ Not saved: a restart makes a new one. To keep a secret, set SHELLS_SECRET
+ or write it to %s.
 ================================================================================`, cfg.Secret, cfg.SecretFile)
 	case "file":
 		log.Printf("E2E secret: (loaded from %s — edit that file to change it)", cfg.SecretFile)

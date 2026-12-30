@@ -47,13 +47,11 @@
 }
 #shell-grid[data-layout-mode="auto"][data-count="1"] { grid-template-columns: 1fr; }
 #shell-grid[data-layout-mode="auto"][data-count="2"] { grid-template-columns: 1fr 1fr; }
-#shell-grid[data-layout-mode="auto"][data-count="2"] .shell-tile.is-master { order: 1; }
 
 #shell-grid[data-layout-mode="auto"][data-count="3"] { 
   grid-template-columns: 1fr 1fr; 
 }
 #shell-grid[data-layout-mode="auto"][data-count="3"] .shell-tile.is-master { 
-  order: 1; 
   grid-row: span 2;
 }
 
@@ -61,7 +59,6 @@
   grid-template-columns: 2fr 1fr; 
 }
 #shell-grid[data-layout-mode="auto"][data-count="4"] .shell-tile.is-master { 
-  order: 1; 
   grid-row: span 3;
 }
 
@@ -69,7 +66,6 @@
   grid-template-columns: 2fr repeat(var(--stack-cols, 2), 1fr);
 }
 #shell-grid[data-layout-mode="auto"]:not([data-count="1"]):not([data-count="2"]):not([data-count="3"]):not([data-count="4"]) .shell-tile.is-master {
-  order: 1;
   grid-row: span var(--master-span, 2);
 }
 
@@ -216,7 +212,7 @@
 
 /* ── Shell tile ── */
 .shell-tile {
-  order: 2; /* All tiles default to stack; is-master rules above raise it via specificity */
+  order: 2; /* the starred (master) tile takes the first slot in every layout */
   background: var(--bg-raised);
   border: 1px solid var(--border-subtle);
   border-radius: 0;
@@ -227,6 +223,7 @@
   position: relative;
 }
 
+.shell-tile.is-master { order: 1; }
 .shell-tile:hover { border-color: var(--border); }
 .shell-tile.active {
   border-color: var(--accent);

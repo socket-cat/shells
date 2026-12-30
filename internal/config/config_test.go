@@ -3,7 +3,11 @@
 
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestEnvTrue(t *testing.T) {
 	cases := []struct {
@@ -167,5 +171,26 @@ func TestTLSOn(t *testing.T) {
 		if got := TLSOn(); got != tc.want {
 			t.Errorf("TLSOn(SHELLS_TLS=%q, SHELLS_HOST=%q) = %v, want %v", tc.tls, tc.host, got, tc.want)
 		}
+	}
+}
+
+// A secret generated for lack of one is never written: each launch gets a new one.
+func TestGeneratedSecretNotSaved(t *testing.T) {
+	t.Setenv("SHELLS_SECRET", "")
+	t.Setenv("SECRET", "")
+	f := filepath.Join(t.TempDir(), "secret.txt")
+	a, src, err := resolveSecret(f)
+	if err != nil || src != "generated" || len(a) != 32 {
+		t.Fatalf("got %q %q %v", a, src, err)
+	}
+	if _, err := os.Stat(f); !os.IsNotExist(err) {
+		t.Fatalf("secret file written: %v", err)
+	}
+	if b, _, _ := resolveSecret(f); b == a {
+		t.Fatal("second launch reused the generated secret")
+	}
+	os.WriteFile(f, []byte("kept\n"), 0o600)
+	if c, src, _ := resolveSecret(f); c != "kept" || src != "file" {
+		t.Fatalf("file secret: %q %q", c, src)
 	}
 }

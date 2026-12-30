@@ -382,19 +382,9 @@ func resolveSecret(secretFile string) (string, string, error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return "", "", err
 	}
-	gen := randomHex(16)
-	created, err := exclusiveCreate(secretFile, []byte(gen))
-	if err != nil {
-		return "", "", err
-	}
-	if created {
-		return gen, "generated", nil
-	}
-	raw, err = os.ReadFile(secretFile)
-	if err != nil {
-		return "", "", err
-	}
-	return strings.TrimSpace(string(raw)), "file", nil
+	// Generated secrets stay in memory: each launch without one gets a fresh
+	// random secret; to keep one, set $SHELLS_SECRET or write secretFile.
+	return randomHex(16), "generated", nil
 }
 
 func detectShells() (defaultShell string, allowed []string) {

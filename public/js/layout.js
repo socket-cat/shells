@@ -32,7 +32,7 @@ window.ShellLayout = {
     const count = sessions.size;
 
     // Set data attributes for CSS selectors
-    const m = mode || 'auto';
+    const m = mode || 'columns';
     grid.dataset.layoutMode = m;
     grid.dataset.count = count;
 
@@ -75,7 +75,7 @@ window.ShellLayout = {
     ],
 
     open() {
-      const currentId = window.ShellSessions.layoutMode || 'auto';
+      const currentId = window.ShellSessions.layoutMode || 'columns';
       const options = this.modes.map((m) => ({
         value: m.id,
         title: m.label,
